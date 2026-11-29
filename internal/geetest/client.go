@@ -26,7 +26,7 @@ const (
 	DefaultAjaxURL       = "https://api.geetest.com/ajax.php"
 	DefaultGetPictureURL = "https://api.geevisit.com/get.php"
 	DefaultVerifyURL     = "https://api.geevisit.com/ajax.php"
-	DefaultTimeout       = 5 * time.Second
+	DefaultTimeout       = 30 * time.Second
 	DefaultMaxBodyBytes  = int64(16 << 20)
 	browserUserAgent     = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 

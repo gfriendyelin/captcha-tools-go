@@ -71,6 +71,7 @@ type response struct {
 	pictureType     string
 	verifyStatus    string
 	verifyResult    string
+	algorithm       string
 	payloadProtocol int
 	passed          bool
 }
@@ -216,6 +217,7 @@ func (s *Server) handlePassV4(ctx context.Context, challenge V4Challenge, saveRe
 		result.pictureType = pictureType
 		result.verifyStatus = verifyStatus
 		result.verifyResult = verifyResult
+		result.algorithm = "v4"
 		result.payloadProtocol = payloadProtocol
 		result.passed = passed
 	}()
@@ -307,11 +309,13 @@ func (s *Server) handlePass(ctx context.Context, gt, challenge string, saveResul
 	pictureType := ""
 	verifyStatus := ""
 	verifyResult := ""
+	algorithm := "unknown"
 	passed := false
 	defer func() {
 		result.pictureType = pictureType
 		result.verifyStatus = verifyStatus
 		result.verifyResult = verifyResult
+		result.algorithm = algorithm
 		result.passed = passed
 	}()
 
@@ -352,6 +356,7 @@ func (s *Server) handlePass(ctx context.Context, gt, challenge string, saveResul
 		if predictErr != nil {
 			return errorResponse(predictErr)
 		}
+		algorithm = predicted.Algorithm
 		for _, cell := range predicted.Cells {
 			points = append(points, fmt.Sprintf("%d_%d", cell[1], cell[0]))
 		}
@@ -361,6 +366,7 @@ func (s *Server) handlePass(ctx context.Context, gt, challenge string, saveResul
 		if predictErr != nil {
 			return errorResponse(predictErr)
 		}
+		algorithm = "multi"
 		points = normalizedPoints(predicted.Points)
 		artifacts = predicted.Artifacts
 	case "icon1":
@@ -368,6 +374,7 @@ func (s *Server) handlePass(ctx context.Context, gt, challenge string, saveResul
 		if predictErr != nil {
 			return errorResponse(predictErr)
 		}
+		algorithm = "dfine"
 		points = normalizedPoints(predicted.Points)
 		artifacts = predicted.Artifacts
 	default:
@@ -478,6 +485,7 @@ func logPassResult(ctx context.Context, route string, result response, duration 
 		"model_group", modelGroupForPicture(result.pictureType),
 		"verify_status", result.verifyStatus,
 		"verify_result", result.verifyResult,
+		"algorithm", result.algorithm,
 		"passed", passed,
 		"outcome", outcome,
 	}

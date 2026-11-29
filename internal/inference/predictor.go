@@ -52,6 +52,7 @@ func (r *Registry) Nine(ctx context.Context, data []byte, useV3 bool, point *flo
 			for _, cell := range cells {
 				result.Cells = append(result.Cells, [2]int{cell.Row, cell.Col})
 			}
+			result.Algorithm = "lotus"
 			return result, nil
 		}
 		// The grid chain needs PDL + grid models; fall through to the original
@@ -79,6 +80,7 @@ func (r *Registry) Nine(ctx context.Context, data []byte, useV3 bool, point *flo
 		for _, cell := range cells {
 			result.Cells = append(result.Cells, [2]int{cell.Row, cell.Col})
 		}
+		result.Algorithm = "pdl_fallback"
 		return result, nil
 	}
 	// Legacy path (useV3=false): nine preview -> equal-thirds grid -> PDL.
@@ -126,6 +128,7 @@ func (r *Registry) Nine(ctx context.Context, data []byte, useV3 bool, point *flo
 	for _, cell := range legacyCells {
 		result.Cells = append(result.Cells, [2]int{cell.Row, cell.Col})
 	}
+	result.Algorithm = "legacy_pdl"
 	return result, nil
 }
 

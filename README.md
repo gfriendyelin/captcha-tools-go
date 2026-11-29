@@ -293,9 +293,19 @@ V3 和 V4 共用 `grid-vision/grid-head`。拆分 worker 后，如果两边同�
 | `SAVE_RESULT` | `false` | 请求未传 `save_result` 时的默认值 |
 | `LOG_DIR` | `logs` | 日志目录；gateway 和 worker 共同写入 |
 | `LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARN` / `ERROR` |
-| `HTTP_TIMEOUT` | `10s` | 访问极验上游的单次 HTTP 超时 |
+| `HTTP_TIMEOUT` | `30s` | 访问极验上游的单次 HTTP 超时（V3/V4 共用）|
 | `MAX_IMAGE_BYTES` | `10485760` | 单张图片最大字节数（10 MiB） |
 | `DISABLE_DELAYS` | `false` | 仅测试/调试用；关闭 4 秒提交等待和 V3 随机延迟 |
+
+请求完成日志包含 `algorithm` 字段，用于记录实际识别路径：
+
+- `lotus`：V3 九宫格 Lotus 算法成功
+- `pdl_fallback`：Lotus 未能给出结果，回退到 PDL
+- `legacy_pdl`：通过 `use_v3_model=0` 使用旧 PDL 路径
+- `multi`：V3 icon 的 Multi 算法
+- `dfine`：V3 icon1 的 D-FINE 算法
+- `v4`：V4 验证流程
+- `unknown`：进入识别流程前发生错误，尚未确定算法
 
 ## 6. 内存行为
 

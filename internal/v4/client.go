@@ -29,7 +29,7 @@ const (
 	DefaultVerifyURL  = "https://gcaptcha4.geetest.com/verify"
 	DefaultStaticBase = "https://static.geetest.com/"
 
-	defaultTimeout = 10 * time.Second
+	defaultTimeout = 30 * time.Second
 	jsonpLimit     = 1 << 20
 	resourceLimit  = 8 << 20
 
