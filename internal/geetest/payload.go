@@ -18,7 +18,7 @@ func buildGetCSPayload(gt, challenge string, getTypeData object) object {
 	}
 	o.set("cc", 16)
 	o.set("ww", true)
-	o.set("i", strings.Repeat("-1!!", 70)+"-1")
+	o.set("i", strings.Repeat("-1!!", 73)+"-1")
 	return o
 }
 
