@@ -1,0 +1,72 @@
+name: PDL fallback pipeline comparison
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "cmd/pdlfallback-test/**"
+      - "testdata/baseline-pdl.json"
+      - "testdata/sample-nine.jpg"
+      - ".github/workflows/pdl-fallback-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  pdl-fallback:
+    name: Compare PDL fallback pipeline with Python baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+          cache: true
+
+      - name: Install native dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl unzip
+          curl --fail --location --retry 5 \
+            --output /tmp/libjpeg-turbo.deb \
+            https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-official_3.1.4.1_amd64.deb
+          echo "c0b8cf74ba68a083008800804c2146a2eb7740d3e7506d6a3fd93a169248ce21  /tmp/libjpeg-turbo.deb" | sha256sum -c -
+          mkdir -p /tmp/libjpeg-root
+          dpkg-deb -x /tmp/libjpeg-turbo.deb /tmp/libjpeg-root
+          sudo cp -a /tmp/libjpeg-root/opt/libjpeg-turbo /opt/
+          curl --fail --location --retry 5 \
+            --output /tmp/onnxruntime.whl \
+            https://files.pythonhosted.org/packages/6c/44/1e9e762b95b7da0a8424913a1ed7c38cdaf88624a3c41ddba24ebac88bc9/onnxruntime-1.31.0-cp312-cp312-manylinux_2_28_x86_64.whl
+          echo "5e129d6c56abd53e659cb70f00a108d6824086470ff99c2e47a82e5786563db3  /tmp/onnxruntime.whl" | sha256sum -c -
+          mkdir -p .onnxruntime
+          unzip -j /tmp/onnxruntime.whl 'onnxruntime/capi/libonnxruntime.so*' -d .onnxruntime
+          ls -lah .onnxruntime
+
+      - name: Run forced PDL fallback pipeline comparison
+        env:
+          CGO_ENABLED: "1"
+          CGO_CFLAGS: "-I/opt/libjpeg-turbo/include"
+          CGO_LDFLAGS: "-L/opt/libjpeg-turbo/lib64"
+          LD_LIBRARY_PATH: "/opt/libjpeg-turbo/lib64:${{ github.workspace }}/.onnxruntime"
+        run: |
+          go run ./cmd/pdlfallback-test \
+            -image testdata/sample-nine.jpg \
+            -baseline testdata/baseline-pdl.json \
+            -model-dir model \
+            -ort .onnxruntime/libonnxruntime.so.1.31.0 \
+            -output testdata/report-pdl-fallback.json
+
+      - name: Upload fallback report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdl-fallback-report
+          path: testdata/report-pdl-fallback.json
+          if-no-files-found: warn
+          retention-days: 30
