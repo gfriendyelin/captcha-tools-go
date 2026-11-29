@@ -100,7 +100,7 @@ func Default() Config {
 		WorkerIdleTimeout:    time.Minute,
 		WorkerStartTimeout:   2 * time.Minute,
 		WorkerRequestTimeout: 3 * time.Minute,
-		HTTPTimeout:          10 * time.Second,
+		HTTPTimeout:          30 * time.Second,
 		ShutdownTimeout:      10 * time.Second,
 		MaxImageBytes:        10 << 20,
 		DINORandomOffset:     true,

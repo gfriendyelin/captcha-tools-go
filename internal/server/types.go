@@ -22,6 +22,7 @@ type Artifact struct {
 type NineResult struct {
 	Cells     [][2]int
 	Artifacts []Artifact
+	Algorithm string // 实际使用的 V3 九宫格算法路径
 }
 type IconResult struct {
 	Points     [][2]float64

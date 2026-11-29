@@ -23,6 +23,9 @@ func TestDefaults(t *testing.T) {
 	if cfg.WorkDir != "img_2_val" || cfg.SaveDir != "img_saved" {
 		t.Fatalf("unexpected storage defaults: %+v", cfg)
 	}
+	if cfg.HTTPTimeout != 30*time.Second {
+		t.Fatalf("HTTPTimeout=%v, want 30s", cfg.HTTPTimeout)
+	}
 }
 
 func TestV3ModePreloadsPDLAndDFINE(t *testing.T) {
