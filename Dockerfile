@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 RUN set -eux;  case "$TARGETARCH" in   amd64) ORT_URL="https://files.pythonhosted.org/packages/6c/44/1e9e762b95b7da0a8424913a1ed7c38cdaf88624a3c41ddba24ebac88bc9/onnxruntime-1.31.0-cp312-cp312-manylinux_2_28_x86_64.whl"; ORT_SHA256="5e129d6c56abd53e659cb70f00a108d6824086470ff99c2e47a82e5786563db3" ;;   arm64) ORT_URL="https://files.pythonhosted.org/packages/53/1a/561b43ca1536d9e81d1785bb8a1a260a9e314ef6d04976ba0411c652bda1/onnxruntime-1.31.0-cp312-cp312-manylinux_2_28_aarch64.whl"; ORT_SHA256="35758d7606d578ec5b9d65f6e8a1f488013194c3f6097038a3223cb26d35ef9a" ;;   *) echo "unsupported TARGETARCH=$TARGETARCH" >&2; exit 1 ;;  esac;  curl --fail --location --retry 5 --output /tmp/onnxruntime.whl "$ORT_URL";  echo "$ORT_SHA256  /tmp/onnxruntime.whl" | sha256sum -c -;  mkdir -p /out;  unzip -j /tmp/onnxruntime.whl 'onnxruntime/capi/libonnxruntime*.so*' -d /out;  rm -f /tmp/onnxruntime.whl
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends     ca-certificates tzdata libstdc++6 libgcc-s1 libgomp1  && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*  && groupadd --gid 10001 captcha  && useradd --uid 10001 --gid captcha --no-create-home --home-dir /app captcha
+RUN apt-get update && apt-get install -y --no-install-recommends     ca-certificates tzdata libstdc++6 libgcc-s1 libgomp1 gosu  && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*  && groupadd --gid 10001 captcha  && useradd --uid 10001 --gid captcha --no-create-home --home-dir /app captcha
 WORKDIR /app
 COPY --from=onnxruntime /out/ /usr/lib/
 COPY --from=libjpeg /out/opt/libjpeg-turbo/lib64/libjpeg.so* /opt/libjpeg-turbo/lib64/
@@ -56,4 +56,9 @@ USER captcha
 EXPOSE 9645
 VOLUME ["/app/img_saved", "/app/logs"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3  CMD ["/app/captcha-gateway", "-healthcheck"]
-ENTRYPOINT ["/app/captcha-gateway"]
+# Wrapper runs as root first to fix tmpfs/bind-mount ownership (tmpfs defaults
+# to root and overrides Dockerfile chown), then drops to the captcha user.
+# Without this, os.MkdirTemp in /app/img_2_val fails on every request with
+# ~100us 500 errors.
+USER root
+ENTRYPOINT ["sh", "-c", "for d in /app/img_2_val /app/img_saved /app/logs; do if [ -d \"$d\" ]; then chown -R captcha:captcha \"$d\" 2>/dev/null || true; fi; done; exec gosu captcha /app/captcha-gateway"]
