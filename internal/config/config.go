@@ -54,9 +54,14 @@ type Config struct {
 	UseDFINE   bool
 	UseMulti   bool
 	UseGrid    bool
-	Preload    []string
-	PreloadV3  []string
-	PreloadV4  []string
+	UseNinePic bool
+	// NinePicDir overrides model/nine-pic when non-empty.
+	NinePicDir               string
+	NinePicAddThreshold      float32
+	NinePicFallbackThreshold float32
+	Preload                  []string
+	PreloadV3                []string
+	PreloadV4                []string
 	// ModelIdleTimeout is deprecated and ignored. Workers release model memory
 	// by exiting; use WorkerIdleTimeout instead.
 	ModelIdleTimeout     time.Duration
@@ -82,30 +87,33 @@ func Default() Config {
 		library = ".onnxruntime/libonnxruntime.so"
 	}
 	return Config{
-		Mode:                 ModeAll,
-		Port:                 DefaultPort,
-		ModelDir:             "model",
-		WorkDir:              "img_2_val",
-		SaveDir:              "img_saved",
-		SaveResult:           false,
-		LogDir:               "logs",
-		LogLevel:             "INFO",
-		UsePDL:               true,
-		UseDFINE:             true,
-		UseMulti:             true,
-		UseGrid:              true,
-		Preload:              []string{"pdl", "dfine"},
-		PreloadV3:            []string{"pdl", "dfine"},
-		PreloadV4:            []string{},
-		WorkerIdleTimeout:    time.Minute,
-		WorkerStartTimeout:   2 * time.Minute,
-		WorkerRequestTimeout: 3 * time.Minute,
-		HTTPTimeout:          30 * time.Second,
-		ShutdownTimeout:      10 * time.Second,
-		MaxImageBytes:        10 << 20,
-		DINORandomOffset:     true,
-		DisableDelays:        false,
-		ONNXRuntimeLibrary:   library,
+		Mode:                     ModeAll,
+		Port:                     DefaultPort,
+		ModelDir:                 "model",
+		WorkDir:                  "img_2_val",
+		SaveDir:                  "img_saved",
+		SaveResult:               false,
+		LogDir:                   "logs",
+		LogLevel:                 "INFO",
+		UsePDL:                   true,
+		UseDFINE:                 true,
+		UseMulti:                 true,
+		UseGrid:                  true,
+		UseNinePic:               true,
+		NinePicAddThreshold:      0.7,
+		NinePicFallbackThreshold: 0.3,
+		Preload:                  []string{"pdl", "dfine"},
+		PreloadV3:                []string{"pdl", "dfine"},
+		PreloadV4:                []string{},
+		WorkerIdleTimeout:        time.Minute,
+		WorkerStartTimeout:       2 * time.Minute,
+		WorkerRequestTimeout:     3 * time.Minute,
+		HTTPTimeout:              30 * time.Second,
+		ShutdownTimeout:          10 * time.Second,
+		MaxImageBytes:            10 << 20,
+		DINORandomOffset:         true,
+		DisableDelays:            false,
+		ONNXRuntimeLibrary:       library,
 	}
 }
 
@@ -119,12 +127,12 @@ func defaultPreload(mode Mode) []string {
 func allowedPreload(mode Mode, name string) bool {
 	switch mode {
 	case ModeV3:
-		return name == "pdl" || name == "dfine" || name == "multi" || name == "grid"
+		return name == "pdl" || name == "dfine" || name == "multi" || name == "grid" || name == "ninepic"
 	case ModeV4:
 		return name == "grid" || name == "direction" || name == "symbols" || name == "word" || name == "phrase"
 	default:
 		switch name {
-		case "pdl", "dfine", "multi", "grid", "direction", "symbols", "word", "phrase":
+		case "pdl", "dfine", "multi", "grid", "direction", "symbols", "word", "phrase", "ninepic":
 			return true
 		}
 		return false
@@ -187,6 +195,7 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 		{[]string{"use_dfine", "USE_DFINE"}, &cfg.UseDFINE},
 		{[]string{"use_multi", "USE_MULTI"}, &cfg.UseMulti},
 		{[]string{"use_grid", "USE_GRID"}, &cfg.UseGrid},
+		{[]string{"use_nine_pic", "USE_NINE_PIC"}, &cfg.UseNinePic},
 		{[]string{"disable_delays", "DISABLE_DELAYS"}, &cfg.DisableDelays},
 		{[]string{"dino_random_offset", "DINO_RANDOM_OFFSET"}, &cfg.DINORandomOffset},
 	} {
@@ -197,6 +206,23 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 			}
 			*item.target = parsed
 		}
+	}
+	if value, ok := get("NINE_PIC_DIR"); ok {
+		cfg.NinePicDir = value
+	}
+	if value, ok := get("NINE_PIC_ADD_THRESHOLD"); ok {
+		threshold, err := parseRatio(value)
+		if err != nil {
+			return cfg, fmt.Errorf("NINE_PIC_ADD_THRESHOLD: %w", err)
+		}
+		cfg.NinePicAddThreshold = threshold
+	}
+	if value, ok := get("NINE_PIC_FALLBACK_THRESHOLD"); ok {
+		threshold, err := parseRatio(value)
+		if err != nil {
+			return cfg, fmt.Errorf("NINE_PIC_FALLBACK_THRESHOLD: %w", err)
+		}
+		cfg.NinePicFallbackThreshold = threshold
 	}
 	// WORKER_IDLE_TIMEOUT is the primary setting. MODEL_IDLE_TIMEOUT is kept as
 	// a deprecated alias so existing deployments keep working; zero disables
@@ -312,6 +338,14 @@ func parseBool(value string) (bool, error) {
 	default:
 		return false, fmt.Errorf("invalid boolean %q", value)
 	}
+}
+
+func parseRatio(value string) (float32, error) {
+	ratio, err := strconv.ParseFloat(strings.TrimSpace(value), 32)
+	if err != nil || ratio < 0 || ratio > 1 {
+		return 0, fmt.Errorf("must be a number in [0,1]: %q", value)
+	}
+	return float32(ratio), nil
 }
 
 func parseNonNegativeDuration(value string) (time.Duration, error) {

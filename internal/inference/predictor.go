@@ -48,15 +48,49 @@ func (r *Registry) Nine(ctx context.Context, data []byte, useV3 bool, point *flo
 		roundTripped[i] = decoded
 	}
 	if useV3 {
+		nine := make(chan ninePicOutcome, 1)
+		go func() {
+			nine <- r.predictNinePic(ctx, crops.Cells[:9], crops.Cells[9])
+		}()
 		cells, chainErr := r.gridChainV3(ctx, roundTripped[:9], roundTripped[9])
-		if chainErr == nil {
-			for _, cell := range cells {
+		nitro := <-nine
+		if chainErr == nil && len(cells) > 0 {
+			merged := cells
+			if nitro.err == nil && len(nitro.indices) > 0 {
+				merged = mergeNinePic(cells, nitro, r.ninePicAddThreshold)
+			}
+			for _, cell := range merged {
 				result.Cells = append(result.Cells, [2]int{cell.Row, cell.Col})
 			}
 			result.Algorithm = "lotus"
+			if len(merged) > len(cells) {
+				result.Algorithm = "lotus+nitro"
+			}
+			result.Confidence = maxNinePicScore(nitro)
 			return result, nil
 		}
-		result.FallbackReason = chainErr.Error()
+		if chainErr != nil {
+			result.FallbackReason = chainErr.Error()
+		}
+		if nitro.err == nil && len(nitro.indices) > 0 && maxNinePicScore(nitro) >= r.ninePicFallbackThreshold {
+			for _, index := range nitro.indices {
+				result.Cells = append(result.Cells, [2]int{index/3 + 1, index%3 + 1})
+			}
+			result.Algorithm = "nine_pic"
+			result.Confidence = maxNinePicScore(nitro)
+			return result, nil
+		}
+		if nitro.err == nil {
+			// The nine-pic model ran but did not clear the fallback threshold.
+			// Reporting low confidence lets the caller retry a fresh challenge
+			// instead of submitting an answer that is likely to fail.
+			result.Algorithm = "low_confidence"
+			result.Confidence = maxNinePicScore(nitro)
+			return result, server.ErrLowConfidence
+		}
+		if nitro.err != nil && r.enabled["ninepic"] && r.logger != nil {
+			r.logger.Warn("nine-pic unavailable, falling back to PDL", "error", nitro.err)
+		}
 		// The grid chain needs PDL + grid models; fall through to the original
 		// PDL cosine path when they are disabled or the chain is not confident.
 		input, err := vision.PreprocessPDL(roundTripped)

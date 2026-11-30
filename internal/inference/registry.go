@@ -21,19 +21,24 @@ var directionAliases = []string{"direction", "方向", "icon_direction"}
 var symbolsAliases = []string{"symbols", "symbol", "图标", "icon"}
 var wordAliases = []string{"word", "文字", "字符", "text", "单词"}
 var phraseAliases = []string{"phrase", "短语", "短句", "成语", "词语", "phrase_detect"}
+var ninePicAliases = []string{"ninepic", "nine_pic", "nitro", "九宫格模型"}
 
 type Registry struct {
-	pdl          *model.Group
-	dfine        *model.Group
-	multi        *model.Group
-	grid         *model.Group
-	direction    *model.Group
-	symbols      *model.Group
-	word         *model.Group
-	phrase       *model.Group
-	modelDir     string
-	enabled      map[string]bool
-	randomOffset bool
+	pdl                      *model.Group
+	dfine                    *model.Group
+	multi                    *model.Group
+	grid                     *model.Group
+	direction                *model.Group
+	symbols                  *model.Group
+	word                     *model.Group
+	phrase                   *model.Group
+	ninePic                  *model.Group
+	modelDir                 string
+	enabled                  map[string]bool
+	randomOffset             bool
+	logger                   *slog.Logger
+	ninePicAddThreshold      float32
+	ninePicFallbackThreshold float32
 }
 
 func NewRegistry(cfg config.Config, logger *slog.Logger) *Registry {
@@ -43,6 +48,7 @@ func NewRegistry(cfg config.Config, logger *slog.Logger) *Registry {
 	}
 	enabled := map[string]bool{
 		"pdl": cfg.UsePDL, "dfine": cfg.UseDFINE, "multi": cfg.UseMulti, "grid": cfg.UseGrid,
+		"ninepic":   cfg.UseNinePic,
 		"direction": true, "symbols": true, "word": true, "phrase": true,
 	}
 	switch mode {
@@ -50,11 +56,23 @@ func NewRegistry(cfg config.Config, logger *slog.Logger) *Registry {
 		enabled["direction"], enabled["symbols"], enabled["word"], enabled["phrase"] = false, false, false, false
 	case config.ModeV4:
 		enabled["pdl"], enabled["dfine"], enabled["multi"] = false, false, false
+		enabled["ninepic"] = false
+	}
+	addThreshold := cfg.NinePicAddThreshold
+	if addThreshold <= 0 {
+		addThreshold = 0.7
+	}
+	fallbackThreshold := cfg.NinePicFallbackThreshold
+	if fallbackThreshold <= 0 {
+		fallbackThreshold = 0.3
 	}
 	r := &Registry{
-		enabled:      enabled,
-		randomOffset: cfg.DINORandomOffset,
-		modelDir:     cfg.ModelDir,
+		enabled:                  enabled,
+		randomOffset:             cfg.DINORandomOffset,
+		modelDir:                 cfg.ModelDir,
+		logger:                   logger,
+		ninePicAddThreshold:      addThreshold,
+		ninePicFallbackThreshold: fallbackThreshold,
 	}
 	// Model groups stay loaded while the worker lives. The worker process exits
 	// after WORKER_IDLE_TIMEOUT, which is the only supported way to reclaim RSS.
@@ -82,6 +100,13 @@ func NewRegistry(cfg config.Config, logger *slog.Logger) *Registry {
 	r.phrase = model.NewGroup("phrase", func(ctx context.Context) (model.Resource, error) {
 		return LoadPhrase(ctx, cfg.ONNXRuntimeLibrary, filepath.Join(cfg.ModelDir, "v4-phrase-core"), true)
 	}, 0, logger)
+	ninePicDir := cfg.NinePicDir
+	if ninePicDir == "" {
+		ninePicDir = filepath.Join(cfg.ModelDir, "nine-pic")
+	}
+	r.ninePic = model.NewGroup("ninepic", func(ctx context.Context) (model.Resource, error) {
+		return LoadNinePic(ctx, cfg.ONNXRuntimeLibrary, ninePicDir)
+	}, 0, logger)
 	return r
 }
 
@@ -103,13 +128,15 @@ func (r *Registry) group(name string) *model.Group {
 		return r.word
 	case "phrase":
 		return r.phrase
+	case "ninepic":
+		return r.ninePic
 	default:
 		return nil
 	}
 }
 
 func resolveModel(name string) string {
-	for group, aliases := range map[string][]string{"pdl": pdlAliases, "dfine": dfineAliases, "multi": multiAliases, "grid": gridAliases, "direction": directionAliases, "symbols": symbolsAliases, "word": wordAliases, "phrase": phraseAliases} {
+	for group, aliases := range map[string][]string{"pdl": pdlAliases, "dfine": dfineAliases, "multi": multiAliases, "grid": gridAliases, "direction": directionAliases, "symbols": symbolsAliases, "word": wordAliases, "phrase": phraseAliases, "ninepic": ninePicAliases} {
 		for _, alias := range aliases {
 			if name == alias {
 				return group
@@ -147,6 +174,9 @@ func (r *Registry) ListModels() []string {
 	if r.phrase.Loaded() {
 		result = append(result, " -session_phrase,关键词:['phrase', '短语', '短句', '成语', '词语']")
 	}
+	if r.ninePic.Loaded() {
+		result = append(result, " -session_ninepic,关键词:['ninepic', 'nine_pic', 'nitro', '九宫格模型']")
+	}
 	return result
 }
 
@@ -164,6 +194,7 @@ func (r *Registry) ListAllModels() []string {
 		{"symbols", " -['session_symbols']关键词:['symbols', 'symbol', '图标', 'icon']"},
 		{"word", " -['session_word']关键词:['word', '文字', '字符', 'text', '单词']"},
 		{"phrase", " -['session_phrase']关键词:['phrase', '短语', '短句', '成语', '词语']"},
+		{"ninepic", " -['session_ninepic']关键词:['ninepic', 'nine_pic', 'nitro', '九宫格模型']"},
 	}
 	for _, item := range descriptions {
 		if r.enabled[item.group] {
@@ -214,7 +245,7 @@ func (r *Registry) Preload(ctx context.Context, names []string) error {
 
 func (r *Registry) Close(ctx context.Context) error {
 	var errs []error
-	for _, group := range []*model.Group{r.pdl, r.dfine, r.multi, r.grid, r.direction, r.symbols, r.word, r.phrase} {
+	for _, group := range []*model.Group{r.pdl, r.dfine, r.multi, r.grid, r.direction, r.symbols, r.word, r.phrase, r.ninePic} {
 		if err := group.Unload(ctx); err != nil {
 			errs = append(errs, err)
 		}

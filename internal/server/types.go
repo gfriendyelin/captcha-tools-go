@@ -3,10 +3,15 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/kafuneri/captcha-tools-go/internal/storage"
 )
+
+// ErrLowConfidence reports that no model produced a trustworthy nine-grid
+// answer. Callers may retry with a fresh challenge instead of submitting.
+var ErrLowConfidence = errors.New("low confidence nine-grid answer")
 
 type Picture struct {
 	Data []byte
@@ -23,6 +28,7 @@ type NineResult struct {
 	Cells          [][2]int
 	Artifacts      []Artifact
 	Algorithm      string // 实际使用的 V3 九宫格算法路径
+	Confidence     float32
 	FallbackReason string // Lotus 无法给出结果时进入 PDL 回退的原因
 }
 type IconResult struct {

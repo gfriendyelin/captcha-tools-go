@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -149,6 +150,9 @@ func (s *Server) passHandler(hutao bool) http.HandlerFunc {
 		}
 		result := s.handlePass(r.Context(), gt, challenge, saveResult, useV3, point)
 		logResult = result
+		if result.algorithm != "" {
+			w.Header().Set("X-Captcha-Algorithm", result.algorithm)
+		}
 		if !hutao {
 			writeRaw(w, result.status, result.body)
 			return
@@ -380,6 +384,13 @@ func (s *Server) handlePass(ctx context.Context, gt, challenge string, saveResul
 	case "nine":
 		predicted, predictErr := s.predictor.Nine(ctx, picture.Data, useV3, point)
 		if predictErr != nil {
+			if errors.Is(predictErr, ErrLowConfidence) {
+				algorithm = predicted.Algorithm
+				return response{
+					status: http.StatusConflict,
+					body:   json.RawMessage(`{"code":2,"error":"low_confidence","retry":true}`),
+				}
+			}
 			return errorResponse(predictErr)
 		}
 		algorithm = predicted.Algorithm

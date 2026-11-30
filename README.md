@@ -228,6 +228,10 @@ model/
 ├── grid/
 │   ├── grid-vision.onnx        V4 九宫格 / V3 语义兜底
 │   └── grid-head.onnx
+├── nine-pic/
+│   ├── model.onnx              可选：V3 九宫格第二意见（ResNet18, 90 类）
+│   └── hints/
+│       └── hint_0.jpg ... hint_89.jpg
 ├── v4-direction/
 │   └── icon-direction.onnx
 ├── v4-symbols/
@@ -276,6 +280,10 @@ V3 和 V4 共用 `grid-vision/grid-head`。拆分 worker 后，如果两边同�
 | `use_dfine` | `1` | 是否启用 D-FINE 组 |
 | `use_multi` | `1` | 是否启用 Multi（YOLO + DINO + atten）组 |
 | `use_grid` | `1` | 是否启用 Grid 组；V4 九宫格需要 |
+| `use_nine_pic` | `1` | 是否启用 nine-pic ResNet（`model/nine-pic`）；关闭后完全保持旧行为 |
+| `NINE_PIC_DIR` | `model/nine-pic` | nine-pic 模型和 hints 目录，可绝对路径覆盖 |
+| `NINE_PIC_ADD_THRESHOLD` | `0.7` | Lotus 已出答案时，nine-pic 补格所需的最低 P(hint) |
+| `NINE_PIC_FALLBACK_THRESHOLD` | `0.3` | Lotus 失败时，改用 nine-pic 答案所需的最低 P(hint) |
 | `DINO_RANDOM_OFFSET` | `1` | 是否启用 DINO 的随机偏移，默认开启 |
 | `ONNXRUNTIME_SHARED_LIBRARY_PATH` | 平台默认 | ONNX Runtime 动态库路径 |
 
@@ -283,7 +291,7 @@ V3 和 V4 共用 `grid-vision/grid-head`。拆分 worker 后，如果两边同�
 
 可用组名：
 
-- V3：`pdl`、`dfine`、`multi`、`grid`
+- V3：`pdl`、`dfine`、`multi`、`grid`、`ninepic`
 - V4：`grid`、`direction`、`symbols`、`word`、`phrase`
 
 ### 5.3 存储、日志与网络
@@ -302,7 +310,10 @@ V3 和 V4 共用 `grid-vision/grid-head`。拆分 worker 后，如果两边同�
 请求完成日志包含 `algorithm` 字段，用于记录实际识别路径：
 
 - `lotus`：V3 九宫格 Lotus 算法成功
-- `pdl_fallback`：Lotus 未能给出结果，回退到 PDL
+- `lotus+nitro`：Lotus 成功，并用 nine-pic 高置信补格
+- `nine_pic`：Lotus 失败，改用 nine-pic 的答案
+- `low_confidence`：Lotus 和 nine-pic 都没有把握，返回 HTTP 409 且 body 为 `{"code":2,"error":"low_confidence","retry":true}`，调用方应换题重试
+- `pdl_fallback`：nine-pic 不可用（未启用/模型缺失）时回退到 PDL
 - `legacy_pdl`：通过 `use_v3_model=0` 使用旧 PDL 路径
 - `multi`：V3 icon 的 Multi 算法
 - `dfine`：V3 icon1 的 D-FINE 算法
