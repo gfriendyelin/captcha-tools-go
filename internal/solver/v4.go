@@ -44,7 +44,7 @@ func V4(ctx context.Context, registry *inference.Registry, puzzle v4.Puzzle) (v4
 		if err != nil {
 			return v4.Answer{}, err
 		}
-		return v4.Answer{Kind: "board", Cells: [][2]int{{cells[0][0], cells[0][1]}, {cells[1][0], cells[1][1]}}}, nil
+		return v4.Answer{Kind: "board", Cells: [][2]int{cells[0], cells[1]}}, nil
 	case "voice":
 		text, err := voice.Text(puzzle.Audio, puzzle.Language, puzzle.TemplateVersion)
 		if err != nil {

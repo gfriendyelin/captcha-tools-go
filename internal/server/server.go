@@ -518,6 +518,8 @@ func modelGroupForPicture(pictureType string) string {
 		return "voice"
 	case "silent":
 		return "silent"
+	case "svg":
+		return "svg"
 	default:
 		return "unknown"
 	}
