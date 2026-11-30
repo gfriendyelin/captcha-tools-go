@@ -638,6 +638,9 @@ func categorizeError(err error) string {
 	switch {
 	case strings.Contains(msg, "service is not fully configured"):
 		return "config"
+	case strings.Contains(msg, "permission denied") || strings.Contains(msg, "MkdirTemp") ||
+		strings.Contains(msg, "mkdir") || strings.Contains(msg, "filesystem"):
+		return "storage.permission"
 	case strings.Contains(msg, "clean request workspace"):
 		return "storage.cleanup"
 	case strings.Contains(msg, "FilenameFromResource") || strings.Contains(msg, "storage") || strings.Contains(msg, "workspace"):
@@ -653,10 +656,7 @@ func categorizeError(err error) string {
 	case strings.Contains(msg, "v4"):
 		return "v4"
 	default:
-		if len(msg) > 80 {
-			msg = msg[:80]
-		}
-		return "internal: " + msg
+		return "internal"
 	}
 }
 func writeRaw(w http.ResponseWriter, status int, body json.RawMessage) {
