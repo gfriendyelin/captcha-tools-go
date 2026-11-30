@@ -35,10 +35,10 @@ COPY --from=onnxruntime /out/ /usr/lib/
 COPY --from=libjpeg /out/opt/libjpeg-turbo/lib64/libjpeg.so* /opt/libjpeg-turbo/lib64/
 COPY --from=libjpeg /out/usr/share/doc/libjpeg-turbo-official-3.1.4.1/LICENSE.md /usr/share/doc/libjpeg-turbo/LICENSE.md
 RUN echo '/opt/libjpeg-turbo/lib64' > /etc/ld.so.conf.d/00-libjpeg-turbo.conf && ldconfig
-COPY --from=build /out/captcha-tools /app/captcha-tools
-COPY --from=build /out/captcha-gateway /app/captcha-gateway
-COPY model/ /app/model/
-RUN mkdir -p /app/img_2_val /app/img_saved /app/logs  && chown -R captcha:captcha /app
+COPY --chown=captcha:captcha --from=build /out/captcha-tools /app/captcha-tools
+COPY --chown=captcha:captcha --from=build /out/captcha-gateway /app/captcha-gateway
+COPY --chown=captcha:captcha model/ /app/model/
+RUN mkdir -p /app/img_2_val /app/img_saved /app/logs && chown -R captcha:captcha /app/img_2_val /app/img_saved /app/logs
 ENV MODE=all \
     WORKER_IDLE_TIMEOUT=1m \
     WORKER_START_TIMEOUT=2m \
