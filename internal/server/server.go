@@ -75,6 +75,7 @@ type response struct {
 	algorithm       string
 	payloadProtocol int
 	passed          bool
+	errorCategory   string
 }
 
 type passResponseWriter struct {
@@ -512,6 +513,9 @@ func logPassResult(ctx context.Context, route string, result response, duration 
 		"passed", passed,
 		"outcome", outcome,
 	}
+	if result.errorCategory != "" {
+		attrs = append(attrs, "error_category", result.errorCategory)
+	}
 	if result.payloadProtocol > 0 {
 		attrs = append(attrs, "payload_protocol", result.payloadProtocol)
 	}
@@ -618,8 +622,39 @@ func validationError(w http.ResponseWriter, field, message string) {
 	writeJSON(w, 422, map[string]any{"detail": []any{map[string]any{"type": kind, "loc": []string{"query", field}, "msg": message, "input": nil}}})
 }
 func errorResponse(err error) response {
+	return response{status: 500, body: errorBody(err), errorCategory: categorizeError(err)}
+}
+
+func errorBody(err error) json.RawMessage {
 	body, _ := json.Marshal(map[string]string{"error": "An internal server error occurred.", "detail": err.Error()})
-	return response{status: 500, body: body}
+	return body
+}
+
+func categorizeError(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "service is not fully configured"):
+		return "config"
+	case strings.Contains(msg, "clean request workspace"):
+		return "storage.cleanup"
+	case strings.Contains(msg, "FilenameFromResource") || strings.Contains(msg, "storage") || strings.Contains(msg, "workspace"):
+		return "storage"
+	case strings.Contains(msg, "prepare") || strings.Contains(msg, "geetest"):
+		return "flow.prepare"
+	case strings.Contains(msg, "Unknown picture type"):
+		return "flow.protocol"
+	case strings.Contains(msg, "verify") || strings.Contains(msg, "invalid verify"):
+		return "flow.verify"
+	case strings.Contains(msg, "timeout") || strings.Contains(msg, "context canceled"):
+		return "timeout"
+	case strings.Contains(msg, "v4"):
+		return "v4"
+	default:
+		return "internal"
+	}
 }
 func writeRaw(w http.ResponseWriter, status int, body json.RawMessage) {
 	w.Header().Set("Content-Type", "application/json")
