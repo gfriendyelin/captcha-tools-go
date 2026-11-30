@@ -334,6 +334,7 @@ func (s *Server) handlePass(ctx context.Context, gt, challenge string, saveResul
 	verifyStatus := ""
 	verifyResult := ""
 	algorithm := "unknown"
+	fallbackReason := ""
 	passed := false
 	defer func() {
 		result.pictureType = pictureType
@@ -373,6 +374,7 @@ func (s *Server) handlePass(ctx context.Context, gt, challenge string, saveResul
 		return errorResponse(err)
 	}
 	var points []string
+	var selectedCells [][2]int
 	var artifacts []Artifact
 	switch picture.Type {
 	case "nine":
@@ -381,6 +383,8 @@ func (s *Server) handlePass(ctx context.Context, gt, challenge string, saveResul
 			return errorResponse(predictErr)
 		}
 		algorithm = predicted.Algorithm
+		fallbackReason = predicted.FallbackReason
+		selectedCells = predicted.Cells
 		for _, cell := range predicted.Cells {
 			points = append(points, fmt.Sprintf("%d_%d", cell[1], cell[0]))
 		}
@@ -441,6 +445,28 @@ func (s *Server) handlePass(ctx context.Context, gt, challenge string, saveResul
 	if saveResult {
 		data, _ := decoded["data"].(map[string]any)
 		_, savePassed := data["validate"]
+		if picture.Type == "nine" {
+			if len(fallbackReason) > 512 {
+				fallbackReason = fallbackReason[:512]
+			}
+			metadata, marshalErr := json.Marshal(struct {
+				Algorithm      string   `json:"algorithm"`
+				SelectedCells  [][2]int `json:"selected_cells"`
+				FallbackReason string   `json:"fallback_reason"`
+				Passed         bool     `json:"passed"`
+			}{
+				Algorithm:      algorithm,
+				SelectedCells:  selectedCells,
+				FallbackReason: fallbackReason,
+				Passed:         savePassed,
+			})
+			if marshalErr != nil {
+				return errorResponse(fmt.Errorf("encode sample metadata: %w", marshalErr))
+			}
+			if err := workspace.WriteArtifact("meta.json", metadata); err != nil {
+				return errorResponse(err)
+			}
+		}
 		if err := workspace.Commit(picture.Type, savePassed); err != nil {
 			return errorResponse(err)
 		}

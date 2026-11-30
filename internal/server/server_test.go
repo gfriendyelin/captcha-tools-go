@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -106,11 +107,13 @@ type fixture struct {
 	predictor *fakePredictor
 	flow      *fakeFlow
 	models    *fakeModels
+	savedDir  string
 }
 
 func newFixture(t *testing.T, pictureType string) *fixture {
 	t.Helper()
-	store, err := storage.New(filepath.Join(t.TempDir(), "work"), filepath.Join(t.TempDir(), "saved"))
+	savedDir := filepath.Join(t.TempDir(), "saved")
+	store, err := storage.New(filepath.Join(t.TempDir(), "work"), savedDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +127,7 @@ func newFixture(t *testing.T, pictureType string) *fixture {
 	t.Cleanup(func() { _ = closer.Close() })
 	server := New(Options{Predictor: predictor, Models: models, Store: store, DisableDelays: true,
 		Flows: func(_, _ string) (Flow, error) { return flow, nil }}, level)
-	return &fixture{handler: server, predictor: predictor, flow: flow, models: models}
+	return &fixture{handler: server, predictor: predictor, flow: flow, models: models, savedDir: savedDir}
 }
 
 func request(t *testing.T, handler http.Handler, target string) *httptest.ResponseRecorder {
@@ -155,6 +158,43 @@ func TestPassNineResponseAndCoordinates(t *testing.T) {
 	}
 	if !f.flow.closed {
 		t.Fatal("flow was not closed")
+	}
+}
+
+func TestPassNineSavesDiagnostics(t *testing.T) {
+	f := newFixture(t, "nine")
+	f.predictor.nine.Algorithm = "pdl_fallback"
+	f.predictor.nine.FallbackReason = strings.Repeat("x", 600)
+	f.flow.response = json.RawMessage(`{"status":"success","data":{"result":"fail"}}`)
+	r := request(t, f.handler, "/pass_nine?gt=g&challenge=c&save_result=true")
+	if r.Code != 200 {
+		t.Fatalf("status=%d body=%s", r.Code, r.Body.String())
+	}
+	entries, err := os.ReadDir(filepath.Join(f.savedDir, "img_fail"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("got %d failed samples, want 1", len(entries))
+	}
+	raw, err := os.ReadFile(filepath.Join(f.savedDir, "img_fail", entries[0].Name(), "meta.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var metadata struct {
+		Algorithm      string   `json:"algorithm"`
+		SelectedCells  [][2]int `json:"selected_cells"`
+		FallbackReason string   `json:"fallback_reason"`
+		Passed         bool     `json:"passed"`
+	}
+	if err := json.Unmarshal(raw, &metadata); err != nil {
+		t.Fatal(err)
+	}
+	if metadata.Algorithm != "pdl_fallback" || len(metadata.FallbackReason) != 512 || metadata.Passed {
+		t.Fatalf("unexpected metadata: %+v", metadata)
+	}
+	if len(metadata.SelectedCells) != 2 || metadata.SelectedCells[0] != [2]int{1, 2} || metadata.SelectedCells[1] != [2]int{1, 3} {
+		t.Fatalf("selected cells=%v", metadata.SelectedCells)
 	}
 }
 

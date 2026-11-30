@@ -20,9 +20,10 @@ type Artifact struct {
 }
 
 type NineResult struct {
-	Cells     [][2]int
-	Artifacts []Artifact
-	Algorithm string // 实际使用的 V3 九宫格算法路径
+	Cells          [][2]int
+	Artifacts      []Artifact
+	Algorithm      string // 实际使用的 V3 九宫格算法路径
+	FallbackReason string // Lotus 无法给出结果时进入 PDL 回退的原因
 }
 type IconResult struct {
 	Points     [][2]float64

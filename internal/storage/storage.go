@@ -113,6 +113,7 @@ func (r *Request) Commit(pictureType string, passed bool) error {
 		for i := 0; i < 10; i++ {
 			artifacts = append(artifacts, fmt.Sprintf("cropped_%d.jpg", i))
 		}
+		artifacts = append(artifacts, "meta.json")
 	case "icon", "icon1":
 		artifacts = []string{"icon_result.jpg"}
 	default:

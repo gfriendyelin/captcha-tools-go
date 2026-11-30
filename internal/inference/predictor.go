@@ -48,13 +48,15 @@ func (r *Registry) Nine(ctx context.Context, data []byte, useV3 bool, point *flo
 		roundTripped[i] = decoded
 	}
 	if useV3 {
-		if cells, chainErr := r.gridChainV3(ctx, roundTripped[:9], roundTripped[9]); chainErr == nil {
+		cells, chainErr := r.gridChainV3(ctx, roundTripped[:9], roundTripped[9])
+		if chainErr == nil {
 			for _, cell := range cells {
 				result.Cells = append(result.Cells, [2]int{cell.Row, cell.Col})
 			}
 			result.Algorithm = "lotus"
 			return result, nil
 		}
+		result.FallbackReason = chainErr.Error()
 		// The grid chain needs PDL + grid models; fall through to the original
 		// PDL cosine path when they are disabled or the chain is not confident.
 		input, err := vision.PreprocessPDL(roundTripped)
