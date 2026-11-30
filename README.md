@@ -49,9 +49,11 @@ docker run -d \
   -e LOG_LEVEL=INFO \
   -v captcha-saved:/app/img_saved \
   -v captcha-logs:/app/logs \
-  --tmpfs /app/img_2_val:rw,noexec,nosuid,size=512m \
+  --tmpfs /app/img_2_val:rw,noexec,nosuid,size=512m,uid=10001,gid=10001,mode=1777 \
   ghcr.io/gfriendyelin/captcha-tools-go:latest
 ```
+
+> **为什么 tmpfs 要加 uid=10001,gid=10001,mode=1777？** 容器以 `captcha` 用户（uid 10001）运行，tmpfs 默认 owner 是 root，不加 uid/gid 会导致 `os.MkdirTemp` 权限拒绝，所有请求秒返回 500。不加 tmpfs 也可以，直接删掉那行。
 
 如果镜像没有内置模型，在 `docker run` 的镜像地址之前额外添加以下参数。`/opt/captcha/model` 请替换为宿主机模型目录的绝对路径，目录结构见第 4 节：
 
@@ -107,7 +109,7 @@ docker run -d \
   -e WORKER_IDLE_TIMEOUT=5m \
   -v captcha-v3-saved:/app/img_saved \
   -v captcha-v3-logs:/app/logs \
-  --tmpfs /app/img_2_val:rw,noexec,nosuid,size=512m \
+  --tmpfs /app/img_2_val:rw,noexec,nosuid,size=512m,uid=10001,gid=10001,mode=1777 \
   ghcr.io/gfriendyelin/captcha-tools-go:latest
 
 docker run -d \
@@ -118,7 +120,7 @@ docker run -d \
   -e WORKER_IDLE_TIMEOUT=5m \
   -v captcha-v4-saved:/app/img_saved \
   -v captcha-v4-logs:/app/logs \
-  --tmpfs /app/img_2_val:rw,noexec,nosuid,size=512m \
+  --tmpfs /app/img_2_val:rw,noexec,nosuid,size=512m,uid=10001,gid=10001,mode=1777 \
   ghcr.io/gfriendyelin/captcha-tools-go:latest
 ```
 
