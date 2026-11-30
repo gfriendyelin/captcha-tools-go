@@ -268,7 +268,8 @@ func (g *Group) release() {
 	g.mu.Lock()
 	if g.leases <= 0 {
 		g.mu.Unlock()
-		panic("model: lease released without an active lease")
+		g.logger.Error("model: lease released without an active lease", "group", g.name, "leases", g.leases)
+		return
 	}
 	g.leases--
 	if g.leases == 0 {

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -102,6 +103,17 @@ func (s *Server) passHandler(hutao bool) http.HandlerFunc {
 		w = writer
 		logResult := response{}
 		defer func() {
+			if rec := recover(); rec != nil {
+				slog.Error("panic in pass_uni handler",
+					"panic", fmt.Sprint(rec),
+					"stack", string(debug.Stack()),
+					"path", r.URL.Path,
+				)
+				logResult.status = http.StatusInternalServerError
+				if writer.status == 0 {
+					writer.WriteHeader(http.StatusInternalServerError)
+				}
+			}
 			logResult.status = writer.status
 			if logResult.status == 0 {
 				logResult.status = http.StatusInternalServerError
@@ -164,6 +176,17 @@ func (s *Server) passV4Handler() http.HandlerFunc {
 		w = writer
 		logResult := response{}
 		defer func() {
+			if rec := recover(); rec != nil {
+				slog.Error("panic in pass_v4 handler",
+					"panic", fmt.Sprint(rec),
+					"stack", string(debug.Stack()),
+					"path", r.URL.Path,
+				)
+				logResult.status = http.StatusInternalServerError
+				if writer.status == 0 {
+					writer.WriteHeader(http.StatusInternalServerError)
+				}
+			}
 			logResult.status = writer.status
 			if logResult.status == 0 {
 				logResult.status = http.StatusInternalServerError
