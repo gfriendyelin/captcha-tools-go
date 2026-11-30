@@ -653,7 +653,10 @@ func categorizeError(err error) string {
 	case strings.Contains(msg, "v4"):
 		return "v4"
 	default:
-		return "internal"
+		if len(msg) > 80 {
+			msg = msg[:80]
+		}
+		return "internal: " + msg
 	}
 }
 func writeRaw(w http.ResponseWriter, status int, body json.RawMessage) {
