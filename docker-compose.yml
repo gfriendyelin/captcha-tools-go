@@ -26,7 +26,7 @@ services:
       - captcha-go-saved:/app/img_saved
       - captcha-go-logs:/app/logs
     tmpfs:
-      - /app/img_2_val:rw,noexec,nosuid,size=256m,uid=10001,gid=10001,mode=1777
+      - /app/img_2_val:rw,noexec,nosuid,size=256m
     security_opt:
       - no-new-privileges:true
 
